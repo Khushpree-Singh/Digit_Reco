@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MNIST CNN Digit Recognizer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:Inter,Arial,sans-serif;background:#070b14;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:24px}
+.container{width:min(1000px,100%);background:#101827;border:1px solid #26344f;border-radius:24px;padding:32px;box-shadow:0 25px 80px rgba(0,0,0,.45)}
+header{text-align:center;margin-bottom:30px}
+header .icon{font-size:48px}
+h1{margin:8px 0;font-size:32px}
+.subtitle{color:#94a3b8;margin:0}
+.api{display:inline-flex;align-items:center;gap:8px;margin-top:14px;padding:7px 14px;border-radius:20px;background:#111c31;color:#94a3b8;font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:#64748b}.dot.ok{background:#22c55e}.dot.err{background:#ef4444}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.panel{background:#0b1220;border:1px solid #26344f;border-radius:18px;padding:22px}
+.title{font-weight:700;margin-bottom:16px}
+.drop{min-height:260px;border:2px dashed #3a4b6b;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;padding:25px;transition:.2s}
+.drop:hover,.drop.drag{border-color:#7289da;background:#111b30}
+.drop-icon{font-size:48px;margin-bottom:12px}.drop p{color:#94a3b8;font-size:13px;line-height:1.6}.browse{color:#8da2ff;font-weight:700;margin-top:12px}
+input{display:none}
+.preview{display:none;margin-top:18px}.preview.show{display:block}
+.preview-label{font-size:13px;color:#94a3b8;margin-bottom:8px}
+.image-wrap{background:#fff;border-radius:12px;padding:8px;min-height:210px;display:flex;align-items:center;justify-content:center}
+.image-wrap img{max-width:100%;max-height:220px;object-fit:contain}
+.buttons{display:flex;gap:10px;margin-top:18px}
+button{flex:1;padding:13px;border-radius:11px;border:0;font-weight:700;cursor:pointer}
+.predict{background:#667eea;color:#fff}.predict:hover{background:#748df0}.predict:disabled{background:#334155;color:#64748b;cursor:not-allowed}
+.reset{background:#1e293b;color:#cbd5e1;border:1px solid #334155}
+.result{min-height:350px;background:#070d19;border:1px solid #1f2d46;border-radius:16px;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px}
+.label{text-transform:uppercase;letter-spacing:2px;color:#64748b;font-size:12px}
+.digit{font-size:125px;font-weight:800;line-height:1;margin:18px 0}
+.text{color:#94a3b8;font-size:14px}
+.conf{width:85%;margin-top:22px}.conf-head{display:flex;justify-content:space-between;color:#94a3b8;font-size:13px;margin-bottom:7px}
+.bar{height:9px;background:#1e293b;border-radius:10px;overflow:hidden}.bar-inner{height:100%;width:0;background:#667eea;transition:.5s}
+.loading{display:none;flex-direction:column;align-items:center;gap:14px}.loading.show{display:flex}
+.spinner{width:42px;height:42px;border:4px solid #26344f;border-top-color:#667eea;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.probs{width:90%;margin-top:22px;display:none}.prob-row{display:grid;grid-template-columns:20px 1fr 55px;gap:8px;align-items:center;margin:5px 0;font-size:11px;color:#94a3b8}
+.prob-track{height:6px;background:#1e293b;border-radius:5px;overflow:hidden}.prob-fill{height:100%;background:#667eea}
+.message{display:none;margin-top:16px;padding:12px;border-radius:10px;font-size:13px}.message.show{display:block}.message.error{background:#2a1418;color:#fca5a5;border:1px solid #54252d}.message.success{background:#10241a;color:#86efac;border:1px solid #214d32}
+footer{text-align:center;color:#64748b;font-size:12px;margin-top:25px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}.container{padding:20px}h1{font-size:27px}.digit{font-size:100px}}
+@media(max-width:450px){.buttons{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<div class="icon">🧠</div>
+<h1>MNIST CNN Digit Recognizer</h1>
+<p class="subtitle">Upload a handwritten digit and get a prediction from your deployed CNN.</p>
+<div class="api"><span class="dot" id="dot"></span><span id="apiStatus">API Ready</span></div>
+</header>
+
+<div class="grid">
+<section class="panel">
+<div class="title">📤 Upload Test Image</div>
+<label class="drop" id="drop" for="fileInput">
+<div class="drop-icon">🖼️</div>
+<strong>Drop your image here</strong>
+<p>PNG, JPG or JPEG<br>Any reasonable image size is accepted.</p>
+<div class="browse">Click to browse</div>
+<input id="fileInput" type="file" accept="image/png,image/jpeg,image/jpg">
+</label>
+
+<div class="preview" id="preview">
+<div class="preview-label">Selected Image</div>
+<div class="image-wrap"><img id="image" alt="Selected digit"></div>
+<div class="buttons">
+<button class="predict" id="predict" disabled>🔮 Predict Digit</button>
+<button class="reset" id="reset">↻ Reset</button>
+</div>
+</div>
+</section>
+
+<section class="panel">
+<div class="title">🎯 Prediction Result</div>
+<div class="result">
+<div id="idle">
+<div class="label">Predicted Digit</div>
+<div class="digit">—</div>
+<div class="text">Upload an image and click Predict</div>
+</div>
+
+<div class="loading" id="loading">
+<div class="spinner"></div>
+<div>CNN is analyzing the image...</div>
+<small style="color:#64748b">Render may take a few seconds if the service is waking up.</small>
+</div>
+
+<div id="result" style="display:none;width:100%">
+<div class="label">Predicted Digit</div>
+<div class="digit" id="digit">—</div>
+<div class="text" id="resultText"></div>
+
+<div class="conf">
+<div class="conf-head"><span>Confidence</span><span id="confidence">—</span></div>
+<div class="bar"><div class="bar-inner" id="confidenceBar"></div></div>
+</div>
+
+<div class="probs" id="probs"></div>
+</div>
+</div>
+</section>
+</div>
+
+<div class="message" id="message"></div>
+<footer>FastAPI + PyTorch CNN + MNIST</footer>
+</div>
+
+<script>
+const API_URL="https://project-wqbi.onrender.com/predict";
+const fileInput=document.getElementById("fileInput");
+const drop=document.getElementById("drop");
+const preview=document.getElementById("preview");
+const image=document.getElementById("image");
+const predict=document.getElementById("predict");
+const reset=document.getElementById("reset");
+const idle=document.getElementById("idle");
+const loading=document.getElementById("loading");
+const result=document.getElementById("result");
+const digit=document.getElementById("digit");
+const resultText=document.getElementById("resultText");
+const confidence=document.getElementById("confidence");
+const confidenceBar=document.getElementById("confidenceBar");
+const probs=document.getElementById("probs");
+const message=document.getElementById("message");
+const dot=document.getElementById("dot");
+const apiStatus=document.getElementById("apiStatus");
+let selectedFile=null;
+
+fileInput.addEventListener("change",()=>{if(fileInput.files.length) selectFile(fileInput.files[0]);});
+
+["dragenter","dragover"].forEach(e=>drop.addEventListener(e,ev=>{
+ev.preventDefault();drop.classList.add("drag");
+}));
+["dragleave","drop"].forEach(e=>drop.addEventListener(e,ev=>{
+ev.preventDefault();drop.classList.remove("drag");
+}));
+drop.addEventListener("drop",ev=>{
+if(ev.dataTransfer.files.length)selectFile(ev.dataTransfer.files[0]);
+});
+
+function selectFile(file){
+if(!file.type.startsWith("image/")){
+showMessage("Please select a PNG, JPG or JPEG image.","error");return;
+}
+selectedFile=file;
+const reader=new FileReader();
+reader.onload=e=>{
+image.src=e.target.result;
+preview.classList.add("show");
+predict.disabled=false;
+resetResult();
+showMessage("Image selected. Click Predict Digit.","success");
+};
+reader.readAsDataURL(file);
+}
+
+predict.addEventListener("click",async()=>{
+if(!selectedFile)return;
+
+predict.disabled=true;
+idle.style.display="none";
+result.style.display="none";
+loading.classList.add("show");
+showMessage("Sending image to the FastAPI CNN service...","success");
+
+const formData=new FormData();
+/* Matches: file: UploadFile = File(...) */
+formData.append("file",selectedFile);
+
+try{
+const response=await fetch(API_URL,{method:"POST",body:formData});
+const text=await response.text();
+
+if(!response.ok)throw new Error("API Error "+response.status+": "+text);
+
+let data;
+try{data=JSON.parse(text)}catch{throw new Error("The API returned an invalid JSON response.")}
+
+console.log("API response:",data);
+
+/* Exact response fields from the uploaded FastAPI app.py */
+const prediction=data.predicted_digit;
+const conf=data.confidence;
+const probabilities=data.probabilities;
+
+if(prediction===undefined)throw new Error("predicted_digit was not found in the API response.");
+
+digit.textContent=prediction;
+resultText.textContent="The CNN predicts this image as digit "+prediction+".";
+result.style.display="block";
+
+if(conf!==undefined){
+const percent=Number(conf)*100;
+confidence.textContent=percent.toFixed(2)+"%";
+confidenceBar.style.width=Math.max(0,Math.min(100,percent))+"%";
+}else{
+confidence.textContent="Not provided";
+confidenceBar.style.width="0%";
+}
+
+if(probabilities){
+probs.style.display="block";
+probs.innerHTML="";
+Object.entries(probabilities)
+.sort((a,b)=>Number(a[0])-Number(b[0]))
+.forEach(([label,value])=>{
+const percent=Number(value)*100;
+const row=document.createElement("div");
+row.className="prob-row";
+row.innerHTML=
+`<span>${label}</span><div class="prob-track"><div class="prob-fill" style="width:${percent}%"></div></div><span>${percent.toFixed(1)}%</span>`;
+probs.appendChild(row);
+});
+}
+
+dot.className="dot ok";
+apiStatus.textContent="API Connected";
+showMessage("Prediction completed successfully.","success");
+
+}catch(error){
+console.error(error);
+idle.style.display="none";
+result.style.display="block";
+digit.textContent="⚠";
+resultText.textContent=error.message;
+confidence.textContent="—";
+confidenceBar.style.width="0";
+probs.style.display="none";
+dot.className="dot err";
+apiStatus.textContent="API Error";
+showMessage("Prediction failed. Check the API or network connection.","error");
+}finally{
+loading.classList.remove("show");
+predict.disabled=false;
+}
+});
+
+reset.addEventListener("click",()=>{
+selectedFile=null;
+fileInput.value="";
+image.src="";
+preview.classList.remove("show");
+resetResult();
+hideMessage();
+});
+
+function resetResult(){
+loading.classList.remove("show");
+idle.style.display="block";
+result.style.display="none";
+digit.textContent="—";
+resultText.textContent="";
+confidence.textContent="—";
+confidenceBar.style.width="0";
+probs.style.display="none";
+probs.innerHTML="";
+}
+
+function showMessage(text,type){
+message.textContent=text;
+message.className="message show "+type;
+}
+function hideMessage(){
+message.textContent="";
+message.className="message";
+}
+</script>
+</body>
+</html>
